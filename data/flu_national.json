@@ -2,8 +2,8 @@
  "meta": {
   "source": "中国国家流感中心《中国流感监测周报》",
   "source_url": "https://ivdc.chinacdc.cn/cnic/zyzx/lgzb/",
-  "updated_at": "2026-12-11 16:01 CST",
-  "latest": "2026年第49周",
+  "updated_at": "2026-12-18 04:31 CST",
+  "latest": "2026年第50周",
   "history_pages": 4,
   "note": "南方/北方省份 ILI% 为哨点医院流感样病例占门急诊病例百分比; 阳性率为监测网络实验室检测阳性率。数据仅供参考, 不构成任何医疗建议。"
  },
@@ -1897,6 +1897,24 @@
    "outbreaks": 485,
    "publish_date": "2026-12-10",
    "source": "https://ivdc.chinacdc.cn/cnic/zyzx/lgzb/202612/t20261210_1843522.htm"
+  },
+  {
+   "year": 2026,
+   "week": 50,
+   "south_ili_pct": 6.8,
+   "north_ili_pct": 7.6,
+   "south_positives": 3830,
+   "south_pos_rate": 33.7,
+   "north_positives": 4500,
+   "north_pos_rate": 41.9,
+   "total_positives": 8330,
+   "total_pos_rate": 37.7,
+   "total_tested": 22079,
+   "type_a": 6923,
+   "type_b": 1407,
+   "outbreaks": 463,
+   "publish_date": "2026-12-17",
+   "source": "https://ivdc.chinacdc.cn/cnic/zyzx/lgzb/202612/t20261217_1843657.htm"
   }
  ]
 }
