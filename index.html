@@ -237,13 +237,16 @@ tr:hover td { background: var(--paper-2); }
     <span class="range-btn" data-crange="183" onclick="setCityRange(this)">近半年</span>
     <span class="range-btn" data-crange="90" onclick="setCityRange(this)">近90天</span>
     <span class="range-btn" data-crange="30" onclick="setCityRange(this)">近30天</span>
+    <span style="display:inline-block;width:14px;"></span>
+    <span class="range-btn active" data-csmooth="1" onclick="setCitySmooth(this)">7日平滑</span>
+    <span class="range-btn" data-csmooth="0" onclick="setCitySmooth(this)">逐日原始</span>
   </div>
   <div class="legend" style="padding-top:0;">
     <span><i style="background:var(--baidu)"></i>「发烧」搜索指数（左轴）</span>
     <span><i style="background:var(--oseltamivir)"></i>「奥司他韦」搜索指数（右轴）</span>
   </div>
   <div id="chart-city" class="chart-box"></div>
-  <p class="footnote">官方哨点只到省级；城市级以百度指数「发烧」（行为代理）与「奥司他韦」（用药代理）作趋势观察，窗口为近一年逐日数据。两关键词量纲不同，各用左右独立 y 轴，只比趋势不比高低。此前对标验证：城市搜索指数与 CDC ILI% 相关系数 r≈0.85，搜索领先哨点约 1—2 周。指数为相对值，仅看趋势不看绝对量；小体量城市低于指数脱敏阈值的日子记为 0。灰色纵带为跨年边界。</p>
+  <p class="footnote">官方哨点只到省级；城市级以百度指数「发烧」（行为代理）与「奥司他韦」（用药代理）作趋势观察，窗口为近一年逐日数据。两关键词量纲不同，各用左右独立 y 轴，只比趋势不比高低。默认 7 日中心滑动平均抑制日度噪声（可切"逐日原始"），文献验证 3 日仍抖、31 日失真、7 日最优。此前对标验证：城市搜索指数与 CDC ILI% 相关系数 r≈0.85，搜索领先哨点约 1—2 周。指数为相对值，仅看趋势不看绝对量；小体量城市低于指数脱敏阈值的日子记为 0。灰色纵带为跨年边界。</p>
 </section>
 
 <section id="g-pathogen">
@@ -549,6 +552,7 @@ function setRange(btn) {
 let cityData = null;
 let activeCity = null;
 let cityRange = 0;
+let citySmooth = 1;   // 默认 7日平滑; 0 = 逐日原始
 
 function renderCity() {
   const bar = document.getElementById("city-bar");
@@ -578,9 +582,21 @@ function renderCity() {
     const prev = i > 0 ? monthOf(dates[i - 1]) : null;
     return monthOf(d) !== prev ? d.slice(0, 7) : null;
   });
+  // 7日中心滑动平均(仅趋势展示): 文献标准窗口, 3日仍抖/31日糊, 7日最优;
+  // null 视为缺失不进均值; 边缘窗口不足 4 天不出值, 避免假尖峰
+  const smooth7 = vals => vals.map((_, i) => {
+    const win = vals.slice(Math.max(0, i - 3), i + 4).filter(v => v != null);
+    if (win.length < 4) return null;
+    return win.reduce((a, b) => a + b, 0) / win.length;
+  });
+  const mkSeries = kw => {
+    const raw = dates.map(d => (cd[kw] || {})[d] ?? null);
+    const vals = citySmooth ? smooth7(raw) : raw;
+    return vals.map((v, i) => ({ x: labels[i], y: v, year: +dates[i].slice(0, 4) }));
+  };
   lineChart(chartEl, [
-    { name: "发烧", color: C.baidu, points: dates.map((d, i) => ({ x: labels[i], y: cd.kw_发烧[d], year: +d.slice(0, 4) })) },
-    { name: "奥司他韦", color: C.oseltamivir, points: dates.map((d, i) => ({ x: labels[i], y: (cd.kw_奥司他韦 || {})[d] ?? null, year: +d.slice(0, 4) })) },
+    { name: "发烧", color: C.baidu, points: mkSeries("kw_发烧") },
+    { name: "奥司他韦", color: C.oseltamivir, points: mkSeries("kw_奥司他韦") },
   ], { yFmt: v => Math.round(v), rFmt: v => Math.round(v), rightAxis: true, noDots: dates.length > 120, xIdx: n => {
     // 逐日模式(≤45天)密标签太多时退回 7 个均匀刻度
     if (!monthly && n > 14) return Array.from({ length: 7 }, (_, k) => Math.round(k * (n - 1) / 6));
@@ -597,6 +613,13 @@ function setCityRange(btn) {
   document.querySelectorAll("[data-crange]").forEach(b => b.classList.remove("active"));
   btn.classList.add("active");
   cityRange = parseInt(btn.dataset.crange, 10);
+  renderCity();
+}
+
+function setCitySmooth(btn) {
+  document.querySelectorAll("[data-csmooth]").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  citySmooth = parseInt(btn.dataset.csmooth, 10);
   renderCity();
 }
 
