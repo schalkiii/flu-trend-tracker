@@ -239,11 +239,11 @@ tr:hover td { background: var(--paper-2); }
     <span class="range-btn" data-crange="30" onclick="setCityRange(this)">近30天</span>
   </div>
   <div class="legend" style="padding-top:0;">
-    <span><i style="background:var(--baidu)"></i>「发烧」搜索指数</span>
-    <span><i style="background:var(--oseltamivir)"></i>「奥司他韦」搜索指数</span>
+    <span><i style="background:var(--baidu)"></i>「发烧」搜索指数（左轴）</span>
+    <span><i style="background:var(--oseltamivir)"></i>「奥司他韦」搜索指数（右轴）</span>
   </div>
   <div id="chart-city" class="chart-box"></div>
-  <p class="footnote">官方哨点只到省级；城市级以百度指数「发烧」（行为代理）与「奥司他韦」（用药代理）作趋势观察，窗口为近一年逐日数据。此前对标验证：城市搜索指数与 CDC ILI% 相关系数 r≈0.85，搜索领先哨点约 1—2 周。指数为相对值，仅看趋势不看绝对量；小体量城市低于指数脱敏阈值的日子记为 0。灰色纵带为跨年边界。</p>
+  <p class="footnote">官方哨点只到省级；城市级以百度指数「发烧」（行为代理）与「奥司他韦」（用药代理）作趋势观察，窗口为近一年逐日数据。两关键词量纲不同，各用左右独立 y 轴，只比趋势不比高低。此前对标验证：城市搜索指数与 CDC ILI% 相关系数 r≈0.85，搜索领先哨点约 1—2 周。指数为相对值，仅看趋势不看绝对量；小体量城市低于指数脱敏阈值的日子记为 0。灰色纵带为跨年边界。</p>
 </section>
 
 <section id="g-pathogen">
@@ -324,7 +324,15 @@ function lineChart(el, series, opts) {
   const H = opts.height || 280, PL = 44, PR = 56, PT = 14, PB = 30;
   const allY = series.flatMap(s => s.points.map(p => p.y)).filter(v => v != null);
   if (!allY.length) { el.innerHTML = ""; return; }
-  const yMax = Math.max(...allY) * 1.12, yMin = Math.min(0, Math.min(...allY));
+  // dual(右轴独立缩放): 量纲差异大的两序列(如发烧/奥司他韦)各用各的 y 轴, 不互相压扁
+  const dual = !!opts.rightAxis && series.length === 2;
+  const lY = dual ? series[0].points.map(p => p.y).filter(v => v != null) : allY;
+  const rY = dual ? series[1].points.map(p => p.y).filter(v => v != null) : [];
+  if (!lY.length) { el.innerHTML = ""; return; }
+  const yMax = Math.max(...lY) * 1.12, yMin = Math.min(0, Math.min(...lY));
+  const rMax = rY.length ? Math.max(...rY) * 1.12 : null;
+  const rMin = rY.length ? Math.min(0, Math.min(...rY)) : 0;
+  const rAt = rMax != null ? v => PT + (rMax - v) * (H - PT - PB) / (rMax - rMin) : null;
   const n = Math.max(...series.map(s => s.points.length));
   const xAt = i => PL + (n <= 1 ? 0 : i * (W - PL - PR) / (n - 1));
   const yAt = v => PT + (yMax - v) * (H - PT - PB) / (yMax - yMin);
@@ -345,6 +353,10 @@ function lineChart(el, series, opts) {
     const v = yMin + (yMax - yMin) * g / steps, y = yAt(v);
     svg += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="${C.grid}" stroke-width="1"/>`;
     svg += `<text x="${PL - 6}" y="${y + 4}" fill="${C.ink3}" font-size="10.5" text-anchor="end" font-family="Consolas,monospace">${(opts.yFmt || (v => v))(v)}</text>`;
+    if (rAt) {   // 右轴刻度与左轴网格线对齐(同 g 分位), 轴标签颜色跟各序列色
+      const rv = rMin + (rMax - rMin) * g / steps;
+      svg += `<text x="${W - PR + 8}" y="${y + 4}" fill="${series[1].color}" font-size="10.5" text-anchor="start" font-family="Consolas,monospace">${(opts.rFmt || (v => v))(rv)}</text>`;
+    }
   }
   // x 轴刻度: 均匀 7 个(不足 7 个数据点则全画)。labels 两行时(周+日期)下行再加 10px
   const labelIdx = [];
@@ -368,7 +380,8 @@ function lineChart(el, series, opts) {
     }
   });
   for (const s of series) {
-    const seg = s.points.map((p, i) => ({ i, v: p.y, x: xAt(i), y: p.y == null ? null : yAt(p.y) })).filter(p => p.v != null);
+    const map = dual && s === series[1] ? rAt : yAt;   // 双轴模式: 第二序列用右轴映射
+    const seg = s.points.map((p, i) => ({ i, v: p.y, x: xAt(i), y: p.y == null ? null : map(p.y) })).filter(p => p.v != null);
     if (seg.length > 1) {
       svg += `<polyline points="${seg.map(p => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" ")}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
@@ -568,7 +581,7 @@ function renderCity() {
   lineChart(chartEl, [
     { name: "发烧", color: C.baidu, points: dates.map((d, i) => ({ x: labels[i], y: cd.kw_发烧[d], year: +d.slice(0, 4) })) },
     { name: "奥司他韦", color: C.oseltamivir, points: dates.map((d, i) => ({ x: labels[i], y: (cd.kw_奥司他韦 || {})[d] ?? null, year: +d.slice(0, 4) })) },
-  ], { yFmt: v => Math.round(v), noDots: dates.length > 120, xIdx: n => {
+  ], { yFmt: v => Math.round(v), rFmt: v => Math.round(v), rightAxis: true, noDots: dates.length > 120, xIdx: n => {
     // 逐日模式(≤45天)密标签太多时退回 7 个均匀刻度
     if (!monthly && n > 14) return Array.from({ length: 7 }, (_, k) => Math.round(k * (n - 1) / 6));
     return null;   // null = 使用默认逻辑(稀疏标签全画)
