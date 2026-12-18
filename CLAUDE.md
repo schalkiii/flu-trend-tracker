@@ -42,9 +42,12 @@ python scripts/publish_xhs.py [--public]           # 小红书发布（需 xiaoh
   - **诊断**：可疑文件看头 16 字节是否 `%TSD-Header-###%`；可疑对象用
     `git cat-file -t <oid>` 验完整性（密文对象 type 都读不出）。
   - **加密对象修复管线**（顺序不可换）：① Windows git `cat-file <type> <oid>` 读出
-    明文原始二进制并 SHA-1 校验 → ② `wsl.exe rm` 删加密 loose 对象（POSIX unlink
-    不受 minifilter 拦截）→ ③ python zlib 压缩重写标准 loose 对象 → ④
-    `git fsck --full` 全绿收尾。**严禁把密文写回 git 对象库。**
+    明文原始二进制并 SHA-1 校验（python 读到明文也可用；受信状态按进程实例翻转，
+    三个读取器可能拿到三种结果——od 密文/python 明文/WSL 密文）→ ② `wsl.exe rm` 删
+    加密 loose 对象（POSIX unlink 不受 minifilter 拦截）→ ③ **用稳定明文写入器重写**
+    （`bash cat tmp > 对象路径` 重定向或 tar.exe；**python 写回会被写入路径策略再次
+    加密**，写完 WSL 仍读密文）→ ④ `git fsck --full` 全绿收尾。**严禁把密文写回
+    git 对象库。**
   - **git 分工（预防）**：本地操作（add/commit/rebase/merge/reset，含 unlink）
     一律走 WSL git（`wsl.exe git -C /mnt/c/...`）；fetch/push 走 Windows git
     （WSL 企业网络隔离，22/443/HTTPS 全断）。WSL git 需 `core.autocrlf=true`
