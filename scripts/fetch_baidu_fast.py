@@ -51,7 +51,14 @@ def _cli_days():
 def call(action, args, timeout=40):
     """调 webbridge, 返回 envelope dict。"""
     req = {"action": action, "args": args, "session": SESSION}
-    json.dump(req, open(_reqfile, "w", encoding="utf-8"), ensure_ascii=False)
+    payload = json.dumps(req, ensure_ascii=False)
+    # DLP 环境坑: python 写文件会被透明加密(TSD 头), curl 读到密文 -> invalid JSON。
+    # bash printf 重定向是稳定明文写入器(见 CLAUDE.md SOP)。
+    esc = payload.replace("'", "'\\''")
+    subprocess.run(
+        ["bash", "-c", f"printf '%s' '{esc}' > '{_reqfile}'"],
+        check=True,
+    )
     r = subprocess.run(
         ["curl", "-s", "--noproxy", "*", "--max-time", str(timeout), "-X", "POST",
          WB, "-H", "Content-Type: application/json", "--data-binary", f"@{_reqfile}"],
@@ -75,13 +82,11 @@ def _has_searchbox(env):
 
 def get_cipher_from_browser():
     """让浏览器搜一次词, 捕获原生 SearchApi 请求的 cipher-text/cookie/UA。"""
-    # 借 tab
+    # 无条件回首页: 若 tab 已停留在同关键词趋势页, 再提交相同词不会触发新请求,
+    # 网络捕获列表为空 -> "未捕获到原生 SearchApi 请求"。
+    call("navigate", {"url": "https://index.baidu.com/v2/index.html"})
+    time.sleep(8)
     env = call("snapshot", {})
-    if not env.get("ok") or "index.baidu.com" not in (env["data"].get("url") or ""):
-        # 页面不对, 导航到首页
-        call("navigate", {"url": "https://index.baidu.com/v2/index.html"})
-        time.sleep(8)
-        env = call("snapshot", {})
 
     # 找搜索框（首页）: fill+submit
     def find_searchbox(nodes):
